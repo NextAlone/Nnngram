@@ -311,6 +311,9 @@ public class EditTextEffects extends EditText {
                 !Build.MANUFACTURER.toLowerCase().contains("huawei") &&
                 !Build.MANUFACTURER.toLowerCase().contains("alps") &&
                 !Build.MANUFACTURER.toLowerCase().contains("vivo") &&
+                !Build.MANUFACTURER.toLowerCase().contains("oppo") &&
+                !Build.MANUFACTURER.toLowerCase().contains("oneplus") &&
+                !Build.MANUFACTURER.toLowerCase().contains("realme") &&
                 TextUtils.isEmpty(AndroidUtilities.getSystemProperty("ro.build.version.oplusrom"))
             ) && (
                 Build.MODEL == null ||

@@ -1212,8 +1212,10 @@ public class TL_bots {
     }
 
     public static class checkUsername extends TLMethod<TLRPC.Bool> {
-        public static final int constructor = 0x87f2219b;
+        public static final int constructor = 0xe3ac4c61;
 
+        public int flags;
+        public boolean additional;
         public String username;
 
         @Override
@@ -1224,6 +1226,8 @@ public class TL_bots {
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, additional);
+            stream.writeInt32(flags);
             stream.writeString(username);
         }
     }
@@ -1276,9 +1280,9 @@ public class TL_bots {
     }
 
     public static class exportBotToken extends TLMethod<TL_bots.exportedBotToken> {
-        public static final int constructor = 0x63b089;
+        public static final int constructor = 0xbd0d99eb;
 
-        public long bot_id;
+        public TLRPC.InputUser bot;
         public boolean revoke;
 
         @Override
@@ -1289,7 +1293,7 @@ public class TL_bots {
         @Override
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeInt32(constructor);
-            stream.writeInt64(bot_id);
+            bot.serializeToStream(stream);
             stream.writeBool(revoke);
         }
     }

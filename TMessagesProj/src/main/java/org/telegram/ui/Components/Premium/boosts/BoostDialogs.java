@@ -72,6 +72,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EffectsTextView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.NumberPicker;
+import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
@@ -865,7 +866,7 @@ public class BoostDialogs {
         builder.setMessage(AndroidUtilities.replaceTags(LocaleController.formatPluralString("BoostingGetMoreBoostByGiftingCount", BoostRepository.boostsPerSentGift(), chat.title)));
         builder.setNegativeButton(getString("GiftPremium", R.string.GiftPremium), (dialogInterface, i) -> {
             bottomSheet.dismiss();
-            UserSelectorBottomSheet.open();
+            GiftRecipientSheet.open();
         });
         builder.setPositiveButton(getString("Close", R.string.Close), (dialogInterface, i) -> {
 
