@@ -494,11 +494,16 @@ public class MemberRequestsDelegate implements MemberRequestCell.OnClickListener
                 if (fragment == null || fragment.getParentActivity() == null) {
                     return;
                 }
-                if (error == null) {
-                    TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
-                    if (!updates.chats.isEmpty()) {
-                        TLRPC.Chat chat = updates.chats.get(0);
-                        MessagesController.getInstance(currentAccount).loadFullChat(chat.id, 0, true);
+                boolean deactivatedDismiss = !isApproved && error != null && "INPUT_USER_DEACTIVATED".equals(error.text);
+                if (error == null || deactivatedDismiss) {
+                    if (error == null) {
+                        TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+                        if (!updates.chats.isEmpty()) {
+                            TLRPC.Chat chat = updates.chats.get(0);
+                            MessagesController.getInstance(currentAccount).loadFullChat(chat.id, 0, true);
+                        }
+                    } else {
+                        MessagesController.getInstance(currentAccount).loadFullChat(chatId, 0, true);
                     }
                     for (int i = 0; i < allImporters.size(); ++i) {
                         if (allImporters.get(i).user_id == importer.user_id) {
