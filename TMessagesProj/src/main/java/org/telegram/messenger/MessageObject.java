@@ -13081,13 +13081,13 @@ public class MessageObject {
      * 首次调用时计算并缓存到 {@link #filterAction}. 规则或订阅的 Config 变化后调用方需重置为 -1 重新计算.
      */
     public int getFilterAction() {
+        if (isSponsored() && Config.blockSponsorAds) {
+            return MessageFilterRules.ACTION_HIDE;
+        }
         if (filterAction != -1) return filterAction;
         int result = MessageFilterRules.ACTION_NONE;
         var messagesController = MessagesController.getInstance(UserConfig.selectedAccount);
-        if (isSponsored() && Config.blockSponsorAds) {
-            result = MessageFilterRules.ACTION_HIDE;
-        }
-        if (result != MessageFilterRules.ACTION_HIDE && Config.ignoreBlockedUser) {
+        if (Config.ignoreBlockedUser) {
             var chatFull = messagesController.getChatFull(getFromChatId());
             boolean blocked = chatFull != null && chatFull.blocked;
             if (!blocked) blocked = messagesController.blockePeers.indexOfKey(getFromChatId()) >= 0;
