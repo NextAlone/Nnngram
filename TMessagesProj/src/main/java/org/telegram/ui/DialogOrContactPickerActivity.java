@@ -35,6 +35,7 @@ import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -51,7 +52,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
     private static class ViewPage extends FrameLayout {
         private BaseFragment parentFragment;
         private FrameLayout fragmentView;
-        private ActionBar actionBar;
+        private View actionBar;
         private RecyclerListView listView;
         private RecyclerListView listView2;
         private int selectedType;
@@ -143,22 +144,23 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         searchItem = menu.addItem(search_button, R.drawable.outline_header_search).setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
             @Override
             public void onSearchExpand() {
-                dialogsActivity.getActionBar().openSearchField("", false);
-                contactsActivity.getActionBar().openSearchField("", false);
+                openChildSearch(dialogsActivity);
+                openChildSearch(contactsActivity);
                 searchItem.getSearchField().requestFocus();
 
             }
 
             @Override
             public void onSearchCollapse() {
-                dialogsActivity.getActionBar().closeSearchField(false);
-                contactsActivity.getActionBar().closeSearchField(false);
+                closeChildSearch(dialogsActivity);
+                closeChildSearch(contactsActivity);
             }
 
             @Override
             public void onTextChanged(EditText editText) {
-                dialogsActivity.getActionBar().setSearchFieldText(editText.getText().toString());
-                contactsActivity.getActionBar().setSearchFieldText(editText.getText().toString());
+                String text = editText.getText().toString();
+                setChildSearchText(dialogsActivity, text);
+                setChildSearchText(contactsActivity, text);
             }
         });
         searchItem.setSearchFieldHint(LocaleController.getString(R.string.Search));
@@ -507,10 +509,15 @@ public class DialogOrContactPickerActivity extends BaseFragment {
             viewPages[a].listView.setScrollingTouchSlop(RecyclerView.TOUCH_SLOP_PAGING);
             viewPages[a].fragmentView = (FrameLayout) viewPages[a].parentFragment.getFragmentView();
             viewPages[a].actionBar = viewPages[a].parentFragment.getActionBar();
+            if (viewPages[a].actionBar == null) {
+                viewPages[a].actionBar = viewPages[a].parentFragment.getSimpleActionBar();
+            }
             viewPages[a].addView(viewPages[a].fragmentView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            AndroidUtilities.removeFromParent(viewPages[a].actionBar);
-            viewPages[a].addView(viewPages[a].actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            viewPages[a].actionBar.setVisibility(View.GONE);
+            if (viewPages[a].actionBar != null) {
+                AndroidUtilities.removeFromParent(viewPages[a].actionBar);
+                viewPages[a].addView(viewPages[a].actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                viewPages[a].actionBar.setVisibility(View.GONE);
+            }
 
             for (int i = 0; i < 2; i++) {
                 RecyclerListView listView = i == 0 ? viewPages[a].listView : viewPages[a].listView2;
@@ -569,6 +576,52 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         swipeBackEnabled = scrollSlidingTextTabStrip.getCurrentTabId() == scrollSlidingTextTabStrip.getFirstTabId();
 
         return fragmentView;
+    }
+
+    private static void openChildSearch(BaseFragment fragment) {
+        if (fragment == null) {
+            return;
+        }
+        ActionBar bar = fragment.getActionBar();
+        if (bar != null) {
+            bar.openSearchField("", false);
+            return;
+        }
+        SimpleActionBar simpleBar = fragment.getSimpleActionBar();
+        if (simpleBar != null) {
+            simpleBar.openSearchField(false, false);
+            simpleBar.setSearchFieldText("");
+        }
+    }
+
+    private static void closeChildSearch(BaseFragment fragment) {
+        if (fragment == null) {
+            return;
+        }
+        ActionBar bar = fragment.getActionBar();
+        if (bar != null) {
+            bar.closeSearchField(false);
+            return;
+        }
+        SimpleActionBar simpleBar = fragment.getSimpleActionBar();
+        if (simpleBar != null) {
+            simpleBar.closeSearchField(false);
+        }
+    }
+
+    private static void setChildSearchText(BaseFragment fragment, String text) {
+        if (fragment == null) {
+            return;
+        }
+        ActionBar bar = fragment.getActionBar();
+        if (bar != null) {
+            bar.setSearchFieldText(text);
+            return;
+        }
+        SimpleActionBar simpleBar = fragment.getSimpleActionBar();
+        if (simpleBar != null) {
+            simpleBar.setSearchFieldText(text);
+        }
     }
 
     @Override
