@@ -71,6 +71,7 @@ import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.messenger.voip.VoIPGroupNotification;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_keyboard;
@@ -122,6 +123,7 @@ public class NotificationsController extends BaseController implements Notificat
     private final LongSparseArray<Integer> lastWearNotifiedMessageId = new LongSparseArray<>();
     private final LongSparseArray<Integer> pushDialogsOverrideMention = new LongSparseArray<>();
     private final HashSet<String> pendingVoiceLoads = new HashSet<>();
+    private final HashSet<String> pendingAvatarLoads = new HashSet<>();
     public final ArrayList<MessageObject> popupMessages = new ArrayList<>();
     public ArrayList<MessageObject> popupReplyMessages = new ArrayList<>();
     private final HashSet<Long> openedInBubbleDialogs = new HashSet<>();
@@ -257,6 +259,7 @@ public class NotificationsController extends BaseController implements Notificat
 
         AndroidUtilities.runOnUIThread(() -> {
             getNotificationCenter().addObserver(this, NotificationCenter.fileLoaded);
+            getNotificationCenter().addObserver(this, NotificationCenter.fileLoadFailed);
         });
     }
 
@@ -454,6 +457,7 @@ public class NotificationsController extends BaseController implements Notificat
             pushDialogs.clear();
             wearNotificationsIds.clear();
             lastWearNotifiedMessageId.clear();
+            pendingAvatarLoads.clear();
             openedInBubbleDialogs.clear();
             delayedPushMessages.clear();
             notifyCheck = false;
@@ -3402,9 +3406,18 @@ public class NotificationsController extends BaseController implements Notificat
         if (id == NotificationCenter.fileLoaded) {
             String path = (String) args[0];
             notificationsQueue.postRunnable(() -> {
-                if (pendingVoiceLoads.remove(path)) {
+                boolean voiceLoaded = pendingVoiceLoads.remove(path);
+                boolean avatarLoaded = pendingAvatarLoads.remove(path);
+                if (voiceLoaded) {
                     showOrUpdateNotification(true);
+                } else if (avatarLoaded) {
+                    showOrUpdateNotification(false);
                 }
+            });
+        } else if (id == NotificationCenter.fileLoadFailed) {
+            String path = (String) args[0];
+            notificationsQueue.postRunnable(() -> {
+                pendingAvatarLoads.remove(path);
             });
         }
     }
@@ -5057,6 +5070,7 @@ public class NotificationsController extends BaseController implements Notificat
             boolean isSupergroup = false;
             String name;
             TLRPC.FileLocation photoPath = null;
+            TLObject avatarPeer = null;
             Bitmap avatarBitmap = null;
             File avatarFile = null;
             boolean canReply;
@@ -5064,6 +5078,12 @@ public class NotificationsController extends BaseController implements Notificat
             if (dialogKey.story) {
                 canReply = false;
                 user = getMessagesController().getUser(dialogId);
+                if (user == null) {
+                    user = getMessagesStorage().getUserSync(dialogId);
+                    if (user != null) {
+                        getMessagesController().putUser(user, true);
+                    }
+                }
                 if (storyPushMessages.size() == 1) {
                     if (user != null) {
                         name = UserObject.getFirstName(user);
@@ -5075,11 +5095,18 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 if (user != null && user.photo != null && user.photo.photo_small != null && user.photo.photo_small.volume_id != 0 && user.photo.photo_small.local_id != 0) {
                     photoPath = user.photo.photo_small;
+                    avatarPeer = user;
                 }
             } else if (!DialogObject.isEncryptedDialog(dialogId)) {
                 canReply = (lastMessageObject != null && !lastMessageObject.isReactionPush && !lastMessageObject.isStoryReactionPush) && dialogId != 777000;
                 if (DialogObject.isUserDialog(dialogId)) {
                     user = getMessagesController().getUser(dialogId);
+                    if (user == null) {
+                        user = getMessagesStorage().getUserSync(dialogId);
+                        if (user != null) {
+                            getMessagesController().putUser(user, true);
+                        }
+                    }
                     if (user == null) {
                         if (lastMessageObject.isFcmMessage()) {
                             name = lastMessageObject.localName;
@@ -5093,6 +5120,7 @@ public class NotificationsController extends BaseController implements Notificat
                         name = UserObject.getUserName(user);
                         if (user.photo != null && user.photo.photo_small != null && user.photo.photo_small.volume_id != 0 && user.photo.photo_small.local_id != 0) {
                             photoPath = user.photo.photo_small;
+                            avatarPeer = user;
                         }
                     }
                     if (dialogId == UserObject.OAUTH) {
@@ -5106,6 +5134,12 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                 } else {
                     chat = getMessagesController().getChat(-dialogId);
+                    if (chat == null) {
+                        chat = getMessagesStorage().getChatSync(-dialogId);
+                        if (chat != null) {
+                            getMessagesController().putChat(chat, true);
+                        }
+                    }
                     if (chat == null) {
                         canReply = false;
                         if (lastMessageObject.isFcmMessage()) {
@@ -5124,6 +5158,7 @@ public class NotificationsController extends BaseController implements Notificat
                         name = getTitle(chat);
                         if (chat.photo != null && chat.photo.photo_small != null && chat.photo.photo_small.volume_id != 0 && chat.photo.photo_small.local_id != 0) {
                             photoPath = chat.photo.photo_small;
+                            avatarPeer = chat;
                         }
 
                         if (topicId != 0) {
@@ -5141,13 +5176,27 @@ public class NotificationsController extends BaseController implements Notificat
                     long did = lastMessageObject.getForwardedFromId();
                     if (DialogObject.isUserDialog(did)) {
                         TLRPC.User fwduser = getMessagesController().getUser(did);
-                        if (fwduser.photo != null && fwduser.photo.photo_small != null && fwduser.photo.photo_small.volume_id != 0 && fwduser.photo.photo_small.local_id != 0) {
+                        if (fwduser == null) {
+                            fwduser = getMessagesStorage().getUserSync(did);
+                            if (fwduser != null) {
+                                getMessagesController().putUser(fwduser, true);
+                            }
+                        }
+                        if (fwduser != null && fwduser.photo != null && fwduser.photo.photo_small != null && fwduser.photo.photo_small.volume_id != 0 && fwduser.photo.photo_small.local_id != 0) {
                             photoPath = fwduser.photo.photo_small;
+                            avatarPeer = fwduser;
                         }
                     } else {
                         TLRPC.Chat fwdchat = getMessagesController().getChat(-did);
-                        if (fwdchat.photo != null && fwdchat.photo.photo_small != null && fwdchat.photo.photo_small.volume_id != 0 && fwdchat.photo.photo_small.local_id != 0) {
+                        if (fwdchat == null) {
+                            fwdchat = getMessagesStorage().getChatSync(-did);
+                            if (fwdchat != null) {
+                                getMessagesController().putChat(fwdchat, true);
+                            }
+                        }
+                        if (fwdchat != null && fwdchat.photo != null && fwdchat.photo.photo_small != null && fwdchat.photo.photo_small.volume_id != 0 && fwdchat.photo.photo_small.local_id != 0) {
                             photoPath = fwdchat.photo.photo_small;
+                            avatarPeer = fwdchat;
                         }
                     }
                 }
@@ -5175,11 +5224,13 @@ public class NotificationsController extends BaseController implements Notificat
                 }
                 name = LocaleController.getString(R.string.SecretChatName);
                 photoPath = null;
+                avatarPeer = null;
             }
             if (lastMessageObject != null && lastMessageObject.isStoryReactionPush && !preferences.getBoolean("EnableReactionsPreview", true)) {
                 canReply = false;
                 name = LocaleController.getString(R.string.NotificationHiddenChatName);
                 photoPath = null;
+                avatarPeer = null;
             }
 
             if (waitingForPasscode) {
@@ -5189,16 +5240,17 @@ public class NotificationsController extends BaseController implements Notificat
                     name = LocaleController.getString(R.string.NotificationHiddenName);
                 }
                 photoPath = null;
+                avatarPeer = null;
                 canReply = false;
             }
 
             if (photoPath != null) {
-                avatarFile = getFileLoader().getPathToAttach(photoPath, true);
+                avatarFile = resolveAvatarFile(avatarPeer, photoPath);
                 if (Build.VERSION.SDK_INT < 28) {
                     BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(photoPath, null, "50_50");
                     if (img != null) {
                         avatarBitmap = img.getBitmap();
-                    } else {
+                    } else if (avatarFile != null) {
                         try {
                             if (avatarFile.exists()) {
                                 float scaleFactor = 160.0f / AndroidUtilities.dp(50);
@@ -5215,8 +5267,8 @@ public class NotificationsController extends BaseController implements Notificat
 
             if (chat != null) {
                 Person.Builder personBuilder = new Person.Builder().setName(name);
-                if (avatarFile != null && avatarFile.exists() && Build.VERSION.SDK_INT >= 28) {
-                    loadRoundAvatar(dialogId, avatarFile, personBuilder);
+                if (Build.VERSION.SDK_INT >= 28 && !waitingForPasscode) {
+                    loadRoundAvatar(dialogId, avatarFile, personBuilder, -chat.id, chat.title, null);
                 }
                 personCache.put(-chat.id, personBuilder.build());
             }
@@ -5283,10 +5335,10 @@ public class NotificationsController extends BaseController implements Notificat
                     sender = getUserConfig().getCurrentUser();
                 }
                 try {
-                    if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
+                    if (sender != null) {
                         Person.Builder personBuilder = new Person.Builder().setName(LocaleController.getString(R.string.FromYou));
-                        File avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
-                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, personBuilder);
+                        File avatar = resolveAvatarFile(sender);
+                        loadRoundAvatar(getUserConfig().getClientUserId(), avatar, personBuilder, sender.id, sender.first_name, sender.last_name);
                         selfPerson = personBuilder.build();
                         personCache.put(selfUserId, selfPerson);
                     }
@@ -5426,40 +5478,83 @@ public class NotificationsController extends BaseController implements Notificat
 
                     if (person == null || !TextUtils.equals(person.getName(), personName)) {
                         Person.Builder personBuilder = new Person.Builder().setName(personName);
-                        if (preview[0] && !DialogObject.isEncryptedDialog(dialogId) && Build.VERSION.SDK_INT >= 28) {
+                        if (preview[0] && !waitingForPasscode && !DialogObject.isEncryptedDialog(dialogId) && Build.VERSION.SDK_INT >= 28) {
                             File avatar = null;
-                            if (DialogObject.isUserDialog(dialogId) || isChannel) {
-                                avatar = avatarFile;
-                            } else {
-                                long fromId = messageObject.getSenderId();
-                                TLRPC.User sender = getMessagesController().getUser(fromId);
-                                if (sender == null) {
-                                    sender = getMessagesStorage().getUserSync(fromId);
-                                    if (sender != null) {
-                                        getMessagesController().putUser(sender, true);
-                                    }
-                                }
-                                if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                    avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
-                                }
-                            }
-                            if (avatar == null && dialogId == UserObject.VERIFY && messageObject.getForwardedFromId() != null) {
-                                if (uid >= 0) {
+                            TLRPC.User senderUser = null;
+                            TLRPC.Chat senderChat = null;
+                            if (dialogId == UserObject.VERIFY && messageObject.getForwardedFromId() != null) {
+                                if (DialogObject.isUserDialog(uid)) {
                                     TLRPC.User sender = getMessagesController().getUser(uid);
-                                    if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                        avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                                    if (sender == null) {
+                                        sender = getMessagesStorage().getUserSync(uid);
+                                        if (sender != null) {
+                                            getMessagesController().putUser(sender, true);
+                                        }
+                                    }
+                                    if (sender != null) {
+                                        senderUser = sender;
+                                        avatar = resolveAvatarFile(sender);
                                     }
                                 } else {
                                     TLRPC.Chat sender = getMessagesController().getChat(-uid);
-                                    if (sender != null && sender.photo != null && sender.photo.photo_small != null && sender.photo.photo_small.volume_id != 0 && sender.photo.photo_small.local_id != 0) {
-                                        avatar = getFileLoader().getPathToAttach(sender.photo.photo_small, true);
+                                    if (sender == null) {
+                                        sender = getMessagesStorage().getChatSync(-uid);
+                                        if (sender != null) {
+                                            getMessagesController().putChat(sender, true);
+                                        }
+                                    }
+                                    if (sender != null) {
+                                        senderChat = sender;
+                                        avatar = resolveAvatarFile(sender);
+                                    }
+                                }
+                            } else if (DialogObject.isUserDialog(dialogId) || isChannel) {
+                                avatar = avatarFile;
+                                senderUser = user;
+                                senderChat = chat;
+                            } else {
+                                long fromId = messageObject.getSenderId();
+                                if (DialogObject.isUserDialog(fromId)) {
+                                    TLRPC.User sender = getMessagesController().getUser(fromId);
+                                    if (sender == null) {
+                                        sender = getMessagesStorage().getUserSync(fromId);
+                                        if (sender != null) {
+                                            getMessagesController().putUser(sender, true);
+                                        }
+                                    }
+                                    if (sender != null) {
+                                        senderUser = sender;
+                                        avatar = resolveAvatarFile(sender);
+                                    }
+                                } else {
+                                    TLRPC.Chat sender = getMessagesController().getChat(-fromId);
+                                    if (sender == null) {
+                                        sender = getMessagesStorage().getChatSync(-fromId);
+                                        if (sender != null) {
+                                            getMessagesController().putChat(sender, true);
+                                        }
+                                    }
+                                    if (sender != null) {
+                                        senderChat = sender;
+                                        avatar = resolveAvatarFile(sender);
                                     }
                                 }
                             }
-                            loadRoundAvatar(dialogId, avatar, personBuilder);
+                            if (senderUser != null) {
+                                loadRoundAvatar(dialogId, avatar, personBuilder, senderUser.id, senderUser.first_name, senderUser.last_name);
+                            } else if (senderChat != null) {
+                                loadRoundAvatar(dialogId, avatar, personBuilder, -senderChat.id, senderChat.title, null);
+                            } else if (!TextUtils.isEmpty(personName)) {
+                                loadRoundAvatar(dialogId, avatar, personBuilder, uid, personName.toString(), null);
+                            } else {
+                                loadRoundAvatar(dialogId, avatar, personBuilder);
+                            }
                         }
                         person = personBuilder.build();
                         personCache.put(uid, person);
+                        if (dialogId == UserObject.VERIFY && uid != dialogId) {
+                            personCache.put(dialogId, person);
+                        }
                     }
 
 
@@ -5908,32 +6003,141 @@ public class NotificationsController extends BaseController implements Notificat
         return new Pair<>(storiesCount, hidden);
     }
 
+    private File resolveAvatarFile(TLObject peer) {
+        TLRPC.FileLocation smallLocation = null;
+        if (peer instanceof TLRPC.User) {
+            TLRPC.User u = (TLRPC.User) peer;
+            if (u.photo != null && u.photo.photo_small != null && u.photo.photo_small.volume_id != 0 && u.photo.photo_small.local_id != 0) {
+                smallLocation = u.photo.photo_small;
+            }
+        } else if (peer instanceof TLRPC.Chat) {
+            TLRPC.Chat c = (TLRPC.Chat) peer;
+            if (c.photo != null && c.photo.photo_small != null && c.photo.photo_small.volume_id != 0 && c.photo.photo_small.local_id != 0) {
+                smallLocation = c.photo.photo_small;
+            }
+        }
+        return resolveAvatarFile(peer, smallLocation);
+    }
+
+    private File resolveAvatarFile(TLObject peer, TLRPC.FileLocation photoPath) {
+        if (photoPath != null) {
+            File file = getFileLoader().getPathToAttach(photoPath, true);
+            if (file.exists() && file.length() > 0) {
+                return file;
+            }
+        }
+        TLRPC.FileLocation bigLocation = null;
+        if (peer instanceof TLRPC.User) {
+            TLRPC.User u = (TLRPC.User) peer;
+            if (u.photo != null && u.photo.photo_big != null && u.photo.photo_big.volume_id != 0 && u.photo.photo_big.local_id != 0) {
+                bigLocation = u.photo.photo_big;
+            }
+        } else if (peer instanceof TLRPC.Chat) {
+            TLRPC.Chat c = (TLRPC.Chat) peer;
+            if (c.photo != null && c.photo.photo_big != null && c.photo.photo_big.volume_id != 0 && c.photo.photo_big.local_id != 0) {
+                bigLocation = c.photo.photo_big;
+            }
+        }
+        if (bigLocation != null) {
+            File bigFile = getFileLoader().getPathToAttach(bigLocation, true);
+            if (bigFile.exists() && bigFile.length() > 0) {
+                return bigFile;
+            }
+            bigFile = getFileLoader().getPathToAttach(bigLocation, false);
+            if (bigFile.exists() && bigFile.length() > 0) {
+                return bigFile;
+            }
+        }
+        if (peer != null && photoPath != null) {
+            ImageLocation imageLocation = ImageLocation.getForUserOrChat(currentAccount, peer, ImageLocation.TYPE_SMALL);
+            if (imageLocation != null && imageLocation.location != null) {
+                String fileName = FileLoader.getAttachFileName(imageLocation.location);
+                if (!TextUtils.isEmpty(fileName) && pendingAvatarLoads.add(fileName)) {
+                    getFileLoader().loadFile(imageLocation, peer, "jpg", FileLoader.PRIORITY_HIGH, 1);
+                }
+            }
+        }
+        return null;
+    }
+
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
+        return loadRoundAvatar(dialogId, avatar, personBuilder, 0, null, null);
+    }
+
+    public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder, long id, String firstName, String lastName) {
         if (dialogId == UserObject.OAUTH) {
             personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
             return personBuilder;
         }
-        if (avatar != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                Bitmap bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(avatar), (decoder, info, src) -> {
-                    decoder.setPostProcessor((canvas) -> {
-                        Path path = new Path();
-                        path.setFillType(Path.FillType.INVERSE_EVEN_ODD);
-                        int width = canvas.getWidth();
-                        int height = canvas.getHeight();
-                        path.addRoundRect(0, 0, width, height, width / 2, width / 2, Path.Direction.CW);
-                        Paint paint = new Paint();
-                        paint.setAntiAlias(true);
-                        paint.setColor(Color.TRANSPARENT);
-                        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
-                        canvas.drawPath(path, paint);
-                        return PixelFormat.TRANSLUCENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Bitmap bitmap = null;
+            if (avatar != null && avatar.exists() && avatar.length() > 0) {
+                try {
+                    bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(avatar), (decoder, info, src) -> {
+                        decoder.setPostProcessor((canvas) -> {
+                            Path path = new Path();
+                            path.setFillType(Path.FillType.INVERSE_EVEN_ODD);
+                            int width = canvas.getWidth();
+                            int height = canvas.getHeight();
+                            path.addRoundRect(0, 0, width, height, width / 2, width / 2, Path.Direction.CW);
+                            Paint paint = new Paint();
+                            paint.setAntiAlias(true);
+                            paint.setColor(Color.TRANSPARENT);
+                            paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
+                            canvas.drawPath(path, paint);
+                            return PixelFormat.TRANSLUCENT;
+                        });
                     });
-                });
-                IconCompat icon = IconCompat.createWithBitmap(bitmap);
-                personBuilder.setIcon(icon);
-            } catch (Throwable ignore) {
+                } catch (Throwable ignore) {
+                    bitmap = null;
+                }
+            }
+            if (bitmap == null && (!TextUtils.isEmpty(firstName) || !TextUtils.isEmpty(lastName))) {
+                try {
+                    int sz = Math.max(64, AndroidUtilities.dp(64));
+                    bitmap = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(bitmap);
 
+                    int colorIndex = AvatarDrawable.getColorIndex(id);
+                    int color1;
+                    int color2;
+                    try {
+                        color1 = Theme.getColor(Theme.keys_avatar_background[colorIndex]);
+                        color2 = Theme.getColor(Theme.keys_avatar_background2[colorIndex]);
+                    } catch (Throwable ignore) {
+                        color1 = Theme.getDefaultColor(Theme.keys_avatar_background[colorIndex]);
+                        color2 = Theme.getDefaultColor(Theme.keys_avatar_background2[colorIndex]);
+                    }
+                    int[] colors = new int[] { color1, color2 };
+                    LinearGradient shader = new LinearGradient(0, 0, 0, sz, colors, new float[] {0, 1}, Shader.TileMode.CLAMP);
+                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    paint.setShader(shader);
+                    canvas.drawCircle(sz / 2f, sz / 2f, sz / 2f, paint);
+
+                    StringBuilder stringBuilder = new StringBuilder();
+                    AvatarDrawable.getAvatarSymbols(firstName, lastName, null, stringBuilder);
+                    String text = stringBuilder.toString();
+
+                    if (!text.isEmpty()) {
+                        TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                        textPaint.setTypeface(AndroidUtilities.bold());
+                        textPaint.setTextSize(sz * 0.4f);
+                        textPaint.setColor(0xFFFFFFFF);
+                        Rect rect = new Rect();
+                        textPaint.getTextBounds(text, 0, text.length(), rect);
+                        canvas.drawText(text, sz / 2f - rect.width() / 2f - rect.left, sz / 2f - rect.height() / 2f - rect.top, textPaint);
+                    }
+                } catch (Throwable ignore) {
+                    bitmap = null;
+                }
+            }
+            if (bitmap != null) {
+                try {
+                    IconCompat icon = IconCompat.createWithBitmap(bitmap);
+                    personBuilder.setIcon(icon);
+                } catch (Throwable ignore) {
+
+                }
             }
         }
         return personBuilder;
