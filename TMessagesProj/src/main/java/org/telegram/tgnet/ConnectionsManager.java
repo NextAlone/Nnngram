@@ -272,9 +272,9 @@ public class ConnectionsManager extends BaseController {
             mainPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig" + currentAccount, Activity.MODE_PRIVATE);
         }
         forceTryIpV6 = mainPreferences.getBoolean("forceTryIpV6", false);
-        boolean userPremium = false;
+        boolean userPremium = ConnectionsHelper.isDownloadSpeedBoosted();
         if (getUserConfig().getCurrentUser() != null) {
-            userPremium = getUserConfig().getCurrentUser().premium;
+            userPremium = userPremium || getUserConfig().getCurrentUser().premium;
         }
         init(SharedConfig.buildVersion(), TLRPC.LAYER, ConnectionsHelper.getCurrentApiId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
     }
@@ -681,6 +681,12 @@ public class ConnectionsManager extends BaseController {
 
     public void setUserId(long id) {
         native_setUserId(currentAccount, id);
+    }
+
+    public void syncUserPremium() {
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        boolean premium = (user != null && user.premium) || ConnectionsHelper.isDownloadSpeedBoosted();
+        native_setUserPremium(currentAccount, premium);
     }
 
     public void checkConnection() {
@@ -1095,6 +1101,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_applyDatacenterAddress(int currentAccount, int datacenterId, String ipAddress, int port);
     public static native int native_getConnectionState(int currentAccount);
     public static native void native_setUserId(int currentAccount, long id);
+    public static native void native_setUserPremium(int currentAccount, boolean premium);
     public static native void native_init(int currentAccount, int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, String installer, String packageId, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection, boolean hasNetwork, int networkType, int performanceClass);
     public static native void native_setProxySettings(int currentAccount, String address, int port, String username, String password, String secret);
     public static native void native_setLangCode(int currentAccount, String langCode);

@@ -47,6 +47,7 @@ import java.util.ArrayList;
 
 import xyz.nextalone.gen.Config;
 import xyz.nextalone.nnngram.config.ConfigManager;
+import xyz.nextalone.nnngram.helpers.ConnectionsHelper;
 import xyz.nextalone.nnngram.ui.PopupBuilder;
 import xyz.nextalone.nnngram.utils.Defines;
 import xyz.nextalone.nnngram.utils.Log;
@@ -174,16 +175,17 @@ public class ExperimentSettingActivity extends BaseActivity {
                 ((TextCheckCell) view).setChecked(Config.fastSpeedUpload);
             }
         } else if (position == modifyDownloadSpeedRow) {
-            int[] speeds = new int[]{128, 256, 384, 512, 768, 1024};
+            int[] speeds = new int[]{128, 256, 512, 1024};
             ArrayList<String> speedsStr = new ArrayList<>();
             for (int speed : speeds) {
-                speedsStr.add(speed + " Kb/block");
+                speedsStr.add(speed + " KB/block");
             }
             PopupBuilder.show(speedsStr, LocaleController.getString("modifyDownloadSpeed", R.string.modifyDownloadSpeed),
-                speedsStr.indexOf(Config.getModifyDownloadSpeed() + " Kb/block"), getParentActivity(), view, i -> {
+                speedsStr.indexOf(ConnectionsHelper.getNormalizedDownloadSpeed() + " KB/block"), getParentActivity(), view, i -> {
                     Log.i("speeds[i]: " + speeds[i]);
                     Log.i("i: " + i);
                     Config.setModifyDownloadSpeed(speeds[i]);
+                    ConnectionsHelper.syncDownloadBudget();
                     listAdapter.notifyItemChanged(modifyDownloadSpeedRow, PARTIAL);
                 });
         } else if (position == keepOnlineStatusAsRow) {
@@ -378,7 +380,7 @@ public class ExperimentSettingActivity extends BaseActivity {
                     textCell.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                     if (position == modifyDownloadSpeedRow) {
                         textCell.setTextAndValue(LocaleController.getString("modifyDownloadSpeed", R.string.modifyDownloadSpeed),
-                            Config.getModifyDownloadSpeed() + " Kb/block", payload, false);
+                            ConnectionsHelper.getNormalizedDownloadSpeed() + " KB/block", payload, false);
                     } else if (position == keepOnlineStatusAsRow) {
                         String value = switch (Config.getKeepOnlineStatusAs()) {
                             case 0 -> LocaleController.getString("Default", R.string.Default);

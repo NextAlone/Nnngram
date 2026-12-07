@@ -24,9 +24,11 @@ import kotlinx.coroutines.withContext
 import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.BuildVars
 import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import xyz.nextalone.gen.Config
+import xyz.nextalone.nnngram.config.ConfigManager
 import xyz.nextalone.nnngram.utils.Defines
 import java.util.concurrent.CountDownLatch
 
@@ -60,6 +62,29 @@ class ConnectionsHelper(instance: Int) : AccountInstance(instance) {
                 Defines.useTelegramAPI -> Defines.telegramHash
                 Defines.useCustomAPI -> Config.customAppHash
                 else -> BuildVars.APP_HASH
+            }
+        }
+
+        @JvmStatic
+        fun getNormalizedDownloadSpeed(): Int {
+            return when (ConfigManager.getIntOrDefault(Defines.modifyDownloadSpeed, 512)) {
+                128 -> 128
+                256, 384 -> 256
+                512, 768 -> 512
+                1024 -> 1024
+                else -> 512
+            }
+        }
+
+        @JvmStatic
+        fun isDownloadSpeedBoosted(): Boolean {
+            return getNormalizedDownloadSpeed() > 128
+        }
+
+        @JvmStatic
+        fun syncDownloadBudget() {
+            for (a in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
+                ConnectionsManager.getInstance(a).syncUserPremium()
             }
         }
     }

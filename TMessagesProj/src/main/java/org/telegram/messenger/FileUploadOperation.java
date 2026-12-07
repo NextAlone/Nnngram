@@ -328,10 +328,10 @@ public class FileUploadOperation {
 
                 long maxUploadParts = MessagesController.getInstance(currentAccount).uploadMaxFileParts;
                 if ((AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() && totalFileSize > FileLoader.DEFAULT_MAX_FILE_SIZE)
-                    || Config.hidePremiumStickerAnim) {
+                    || Config.fastSpeedUpload) {
                     maxUploadParts = MessagesController.getInstance(currentAccount).uploadMaxFilePartsPremium;
                 }
-                uploadChunkSize = (int) Math.max(slowNetwork ? minUploadChunkSlowNetworkSize : Config.hidePremiumStickerAnim ? minUploadChunkSizeBoost :
+                uploadChunkSize = (int) Math.max(slowNetwork ? minUploadChunkSlowNetworkSize : Config.fastSpeedUpload ? minUploadChunkSizeBoost :
                         isBigFile ? minUploadChunkSizeBig : minUploadChunkSize,
                     (totalFileSize + 1024L * maxUploadParts - 1) / (1024L * maxUploadParts));
                 if (1024 % uploadChunkSize != 0) {
@@ -343,7 +343,7 @@ public class FileUploadOperation {
                 }
                 maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
                 // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                uploadConnectionsCount = (AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() || Config.fastSpeedUpload) ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

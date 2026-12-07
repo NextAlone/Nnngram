@@ -2551,7 +2551,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
                 }
                 break;
             case ConnectionTypeDownload: {
-                auto map = request->isCancelRequest() ? downloadCancelRunningRequestCount : downloadRunningRequestCount;
+                auto &map = request->isCancelRequest() ? downloadCancelRunningRequestCount : downloadRunningRequestCount;
                 uint32_t currentCount;
                 auto dcIter = map.find(datacenterId);
                 if (dcIter != map.end()) {
@@ -2911,7 +2911,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
                 break;
             case ConnectionTypeDownload: {
                 uint32_t currentCount;
-                auto map = request->isCancelRequest() ? downloadCancelRunningRequestCount : downloadRunningRequestCount;
+                auto &map = request->isCancelRequest() ? downloadCancelRunningRequestCount : downloadRunningRequestCount;
                 auto dcIter = map.find(datacenterId);
                 if (dcIter != map.end()) {
                     currentCount = dcIter->second;
